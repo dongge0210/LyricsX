@@ -292,7 +292,15 @@ final class AppController: NSObject {
         }
         .store(in: &cancelBag)
 
-        currentTrackChanged()
+        // Deferred to the lyrics display queue rather than run here: this
+        // runs inside `AppController.shared`'s first access, on the main
+        // thread, and with "load lyrics beside the track" on the lookup reads
+        // the track's embedded lyrics over an Apple Event — `MusicTrack.lyrics`
+        // traps on the main thread in Debug builds. The lyrics arrive a moment
+        // after the windows do.
+        DispatchQueue.lyricsDisplay.async { [weak self] in
+            self?.currentTrackChanged()
+        }
 
         Task { await updateLyricsManager() }
     }
