@@ -167,11 +167,11 @@ public struct SystemLyricsTranslator: Sendable {
         let requests = lines.map { line in
             TranslationSession.Request(sourceText: line.text, clientIdentifier: String(line.index))
         }
-        let cancellation = SessionCancellation(session: session)
+        let operation = SessionOperation(session: session, requests: requests)
         let responses = try await withTaskCancellationHandler {
-            try await session.translations(from: requests)
+            try await operation.translations()
         } onCancel: {
-            cancellation.cancel()
+            operation.cancel()
         }
         try Task.checkCancellation()
 
@@ -196,13 +196,20 @@ public struct SystemLyricsTranslator: Sendable {
         )
     }
 
-    /// Hands the session to the cancellation handler, which may run on any
-    /// thread; `cancel()` is the one thing that touches it there.
-    private final class SessionCancellation: @unchecked Sendable {
+    /// Translation's session and requests are not Sendable in the SDK. Keep
+    /// their immutable operation state behind one box captured by both
+    /// cancellation-handler closures.
+    private final class SessionOperation: @unchecked Sendable {
         private let session: TranslationSession
+        private let requests: [TranslationSession.Request]
 
-        init(session: TranslationSession) {
+        init(session: TranslationSession, requests: [TranslationSession.Request]) {
             self.session = session
+            self.requests = requests
+        }
+
+        func translations() async throws -> [TranslationSession.Response] {
+            try await session.translations(from: requests)
         }
 
         func cancel() {
