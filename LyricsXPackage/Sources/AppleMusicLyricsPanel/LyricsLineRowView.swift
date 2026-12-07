@@ -898,12 +898,16 @@ extension AppleMusicLyrics {
             isPlaying: Bool
         ) {
             buildLayoutIfNeeded(forWidth: bounds.width)
+            // The timings index `content`; the layer draws the display text,
+            // which drops the background-vocal brackets, so both have to be
+            // remapped before the fraction is measured against it.
+            let displayText = self.displayText ?? LyricsLine.BackgroundVocalDisplayText.make(from: line)
             karaokeFraction = KaraokeFill.fraction(
                 elapsedTime: elapsedTime,
                 lineDuration: lineDuration,
-                wordTimings: line.wordTimingEntries ?? [],
-                synchronizedTextTiming: line.synchronizedTextTiming,
-                totalCharacterCount: line.content.count,
+                wordTimings: displayText.remapped(line.wordTimingEntries ?? []),
+                synchronizedTextTiming: displayText.remapped(line.synchronizedTextTiming),
+                totalCharacterCount: displayText.text.count,
                 mode: mode
             )
             contentLayer.update(
