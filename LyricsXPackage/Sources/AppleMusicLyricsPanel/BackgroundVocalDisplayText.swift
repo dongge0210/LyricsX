@@ -52,14 +52,17 @@ extension LyricsLine {
 
         /// The translation is drawn without timing geometry, so its brackets
         /// can simply go: on a duet line the parentheses sit around the echoed
-        /// phrase and read as noise next to the shrunken font.
+        /// phrase and read as noise next to the shrunken font. Music keeps a
+        /// space where the opening bracket was, so this does the same.
         static func translationWithoutBackgroundParens(_ translation: String) -> String {
             var stripped = ""
             stripped.reserveCapacity(translation.count)
-            for character in translation
-                where !openingParens.contains(character) && !closingParens.contains(character)
-            {
-                stripped.append(character)
+            for character in translation {
+                if openingParens.contains(character) {
+                    stripped.append(" ")
+                } else if !closingParens.contains(character) {
+                    stripped.append(character)
+                }
             }
             return stripped
                 .replacingOccurrences(of: "  ", with: " ")
