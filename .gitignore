@@ -10,3 +10,4 @@ xcuserdata
 .omc
 swift-syntax/.swiftpm
 .worktrees/
+.vscode/
