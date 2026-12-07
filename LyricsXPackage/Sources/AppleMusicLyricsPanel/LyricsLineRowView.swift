@@ -86,6 +86,10 @@ extension AppleMusicLyrics {
         // MARK: Cached layout
 
         private var mainAttributed: NSAttributedString?
+        /// The text `mainAttributed` was built from: the line as shown, with
+        /// background-vocal parentheses removed, plus the map back into
+        /// `content` coordinates.
+        private var displayText: LyricsLine.BackgroundVocalDisplayText?
         private var translationAttributed: NSAttributedString?
         private var mainTextSize: CGSize = .zero
         private var translationTextSize: CGSize = .zero
@@ -272,6 +276,18 @@ extension AppleMusicLyrics {
             rebuildAttributedStrings()
         }
 
+        /// Apple Music attributes lines to voices with `ttm:agent`. A duet reads
+        /// as call and response because the second voice sits flush right;
+        /// lines with no attribution stay flush left.
+        private var lineAlignment: NSTextAlignment {
+            guard let line,
+                  line.attachments[.ttmlAgent] == NowPlayingLyricsLayoutPolicy.trailingAlignedAgent
+            else {
+                return .left
+            }
+            return .right
+        }
+
         private func rebuildAttributedStrings() {
             defer {
                 translationLayer.attributedText = translationAttributed
@@ -279,27 +295,57 @@ extension AppleMusicLyrics {
             }
             guard let line else {
                 mainAttributed = nil
+                displayText = nil
                 translationAttributed = nil
                 return
             }
 
             let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .left
+            paragraph.alignment = lineAlignment
             paragraph.lineBreakMode = .byWordWrapping
 
-            mainAttributed = NSAttributedString(
-                string: line.content,
+            let displayText = LyricsLine.BackgroundVocalDisplayText.make(from: line)
+            self.displayText = displayText
+
+            let attributedLyrics = NSMutableAttributedString(
+                string: displayText.text,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: mainFontSize, weight: .bold),
                     .foregroundColor: NSColor.white,
                     .paragraphStyle: paragraph,
                 ]
             )
+            if let ttmlRoles = line.attachments.ttmlRoles {
+                let backgroundFont = NSFont.systemFont(
+                    ofSize: mainFontSize * NowPlayingLyricsLayoutPolicy.backgroundVocalFontScale,
+                    weight: .bold
+                )
+                for role in ttmlRoles.attributes where role.content == NowPlayingLyricsLayoutPolicy.backgroundVocalRole {
+                    let displayRange = displayText.displayRange(forContentRange: role.range)
+                    guard displayRange.lowerBound >= 0,
+                          displayRange.upperBound <= displayText.text.count,
+                          displayRange.lowerBound < displayRange.upperBound
+                    else {
+                        continue
+                    }
+                    let lowerBound = displayText.text.index(displayText.text.startIndex, offsetBy: displayRange.lowerBound)
+                    let upperBound = displayText.text.index(displayText.text.startIndex, offsetBy: displayRange.upperBound)
+                    let range = NSRange(lowerBound ..< upperBound, in: displayText.text)
+                    attributedLyrics.addAttribute(.font, value: backgroundFont, range: range)
+                }
+            }
+            mainAttributed = attributedLyrics
 
+            let shownTranslation = displayTranslation.map { translation in
+                displayText.hasBackgroundVocalRoles
+                    ? LyricsLine.BackgroundVocalDisplayText.translationWithoutBackgroundParens(translation)
+                    : translation
+            }
             translationAttributed = Self.makeTranslationAttributedString(
-                translation: displayTranslation,
+                translation: shownTranslation,
                 forLineContent: line.content,
-                fontSize: translationFontSize
+                fontSize: translationFontSize,
+                alignment: lineAlignment
             )
 
             laidOutForWidth = -1
@@ -313,7 +359,8 @@ extension AppleMusicLyrics {
         private static func makeTranslationAttributedString(
             translation: String?,
             forLineContent lineContent: String,
-            fontSize: CGFloat
+            fontSize: CGFloat,
+            alignment: NSTextAlignment
         ) -> NSAttributedString? {
             guard AppleMusicLyrics.hostEnvironment.isBilingualPreferred(),
                   let translation else {
@@ -322,7 +369,7 @@ extension AppleMusicLyrics {
             let displayText = AppleMusicLyrics.hostEnvironment.transformTranslation(translation)
             guard shouldDisplayTranslation(displayText, forLineContent: lineContent) else { return nil }
             let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .left
+            paragraph.alignment = alignment
             paragraph.lineBreakMode = .byWordWrapping
             paragraph.lineBreakStrategy = [.pushOut, .hangulWordPriority]
             return NSAttributedString(
@@ -449,11 +496,12 @@ extension AppleMusicLyrics {
             laidOutForWidth = width
 
             let contentsScale = window?.backingScaleFactor ?? 2
+            let displayText = self.displayText ?? LyricsLine.BackgroundVocalDisplayText.make(from: line)
             let layout = LineTextLayout.build(
                 attributed: mainAttributed,
-                content: line.content,
-                wordTimings: line.wordTimingEntries ?? [],
-                synchronizedTextTiming: line.synchronizedTextTiming,
+                content: displayText.text,
+                wordTimings: displayText.remapped(line.wordTimingEntries ?? []),
+                synchronizedTextTiming: displayText.remapped(line.synchronizedTextTiming),
                 languageIdentifier: line.lyrics?.idTags[.init("lang")],
                 lineDuration: line.timetagDuration ?? 0,
                 textWidth: textWidth

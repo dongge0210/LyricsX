@@ -37,8 +37,16 @@ extension AppleMusicLyrics {
             (760, 72),
         ]
         /// `sub_100128D3C` derives `translationLargeFont` as the main size × 0.57
-        /// (`translationSmallFont` is × 0.46, background vocals × 0.63).
+        /// (`translationSmallFont` is × 0.46).
         static let translationFontScale: CGFloat = 0.57
+        /// Music's background-vocal font is 0.63 times the main lyric font.
+        static let backgroundVocalFontScale: CGFloat = 0.63
+        /// The TTML role that marks a background-vocal span.
+        static let backgroundVocalRole = "x-bg"
+        /// Apple Music attributes each line to a voice with `ttm:agent`. The
+        /// first voice (`v1`) is set flush left; the second (`v2`) is set flush
+        /// right, so a duet reads as a call and response.
+        static let trailingAlignedAgent = "v2"
         /// `LyricsSpecs.lineSpacing` in pretty mode (`sub_1001D0A1C`; the sidebar
         /// uses 36). `sub_1001E0C34` lays the next line at `previous.maxY +
         /// lineSpacing`, so it is the gap between two lines' text blocks.
